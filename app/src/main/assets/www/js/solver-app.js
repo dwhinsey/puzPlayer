@@ -966,12 +966,12 @@
         // full or the setting is off. Backspacing into the previous clue
         // (toEnd) still lands on its last square.
         //
-        // Forward (the › arrow, Tab, the end of an answer), with Skip filled
-        // squares on, it skips clues that are already full: on to the next one
-        // with an empty square, or simply the next clue when every one in that
-        // direction is full.
+        // With Skip filled squares on, the clue bar's arrows (and Tab,
+        // Shift+Tab, the end of an answer) skip clues that are already full:
+        // on to the next (or previous) one with an empty square, or simply the
+        // next (previous) clue when every one in that direction is full.
         _jumpClue(delta, toEnd = false) {
-            if (delta === 1 && !toEnd && Settings.skipFilled() && this._jumpToNextUnfilledClue()) return;
+            if (!toEnd && Settings.skipFilled() && this._jumpToUnfilledClue(delta)) return;
             super._jumpClue(delta, toEnd);
             if (toEnd || !Settings.skipFilled()) return;
             const clue = this._currentClue();
@@ -982,13 +982,17 @@
             }
         }
 
-        /** The next clue (same direction, wrapping round) with an empty square: selects its first empty square. */
-        _jumpToNextUnfilledClue() {
+        /**
+         * The next (delta 1) or previous (-1) clue in the same direction,
+         * wrapping round, with an empty square: selects its first empty square.
+         */
+        _jumpToUnfilledClue(delta) {
             const list = this.direction === 'across' ? this.puzzle.clues.across : this.puzzle.clues.down;
             const clue = this._currentClue();
             const at = clue ? list.findIndex((cl) => cl.number === clue.number) : -1;
+            const dir = delta < 0 ? -1 : 1;
             for (let step = 1; step < list.length; step++) {
-                const next = list[(at + step + list.length) % list.length];
+                const next = list[(((at + dir * step) % list.length) + list.length) % list.length];
                 const empty = next.cells.find(([r, c]) => !this.userGrid[r][c]);
                 if (empty) {
                     this._selectCell(empty[0], empty[1]);
@@ -998,15 +1002,18 @@
             return false;
         }
 
-        // ----- Checked letters -----
+        // ----- Settled letters: checked correct, or revealed -----
 
-        // A letter that Check marked correct (green) is settled: it can't be
-        // typed over, deleted or made a rebus. Typing on it moves on a square;
-        // Backspace on it moves back and deletes there instead. Wrong and
-        // unchecked letters change as usual; Clear grid and Reset clear all.
+        // A letter that Check marked correct (green), or that Reveal filled
+        // in, is settled: it can't be typed over, deleted or made a rebus.
+        // Typing on it moves on a square; Backspace on it moves back and
+        // deletes there instead. Wrong and unchecked letters change as usual;
+        // Clear grid and Reset puzzle clear everything.
         _isCheckedCorrect(r, c) {
+            if (!this.userGrid[r] || !this.userGrid[r][c]) return false;
+            if (this.revealedGrid[r] && this.revealedGrid[r][c]) return true;
             const el = this.cellEls[r] && this.cellEls[r][c];
-            return !!(el && el.classList.contains('correct') && this.userGrid[r][c]);
+            return !!(el && el.classList.contains('correct'));
         }
 
         _onCheckedCorrect() {
