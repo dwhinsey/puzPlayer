@@ -965,7 +965,13 @@
         // square, with Skip filled squares on; on its first square if it's
         // full or the setting is off. Backspacing into the previous clue
         // (toEnd) still lands on its last square.
+        //
+        // Forward (the › arrow, Tab, the end of an answer), with Skip filled
+        // squares on, it skips clues that are already full: on to the next one
+        // with an empty square, or simply the next clue when every one in that
+        // direction is full.
         _jumpClue(delta, toEnd = false) {
+            if (delta === 1 && !toEnd && Settings.skipFilled() && this._jumpToNextUnfilledClue()) return;
             super._jumpClue(delta, toEnd);
             if (toEnd || !Settings.skipFilled()) return;
             const clue = this._currentClue();
@@ -976,31 +982,87 @@
             }
         }
 
+        /** The next clue (same direction, wrapping round) with an empty square: selects its first empty square. */
+        _jumpToNextUnfilledClue() {
+            const list = this.direction === 'across' ? this.puzzle.clues.across : this.puzzle.clues.down;
+            const clue = this._currentClue();
+            const at = clue ? list.findIndex((cl) => cl.number === clue.number) : -1;
+            for (let step = 1; step < list.length; step++) {
+                const next = list[(at + step + list.length) % list.length];
+                const empty = next.cells.find(([r, c]) => !this.userGrid[r][c]);
+                if (empty) {
+                    this._selectCell(empty[0], empty[1]);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // ----- Checked letters -----
+
+        // A letter that Check marked correct (green) is settled: it can't be
+        // typed over, deleted or made a rebus. Typing on it moves on a square;
+        // Backspace on it moves back and deletes there instead. Wrong and
+        // unchecked letters change as usual; Clear grid and Reset clear all.
+        _isCheckedCorrect(r, c) {
+            const el = this.cellEls[r] && this.cellEls[r][c];
+            return !!(el && el.classList.contains('correct') && this.userGrid[r][c]);
+        }
+
+        _onCheckedCorrect() {
+            return !!(this.selected && !this.rebusMode && this._isCheckedCorrect(this.selected.row, this.selected.col));
+        }
+
+        /** Typing on a settled square: no change, the cursor moves on as when typing over a letter. */
+        _stepPastSettled() {
+            const clue = this._currentClue();
+            if (!clue) return;
+            const { row, col } = this.selected;
+            const idx = clue.cells.findIndex(([r, c]) => r === row && c === col);
+            if (idx >= 0 && idx < clue.cells.length - 1) {
+                this._selectCell(clue.cells[idx + 1][0], clue.cells[idx + 1][1]);
+            } else if (Settings.autoAdvance()) {
+                this._jumpClue(1);
+            }
+        }
+
         // A solved grid is finished: letters can't be typed, deleted or turned
         // into a rebus any more (you can still move around and read the
         // clues). Clear grid and Reset puzzle start it over.
         _setLetter(r, c, letter) {
-            if (this.puzzleSolved) return;
+            if (this.puzzleSolved || this._isCheckedCorrect(r, c)) return;
             super._setLetter(r, c, letter);
         }
 
         _enterLetter(letter) {
             if (this.puzzleSolved) return;
+            if (this._onCheckedCorrect()) {
+                this._stepPastSettled();
+                return;
+            }
             super._enterLetter(letter);
         }
 
         _backspaceAction() {
             if (this.puzzleSolved) return;
+            if (this._onCheckedCorrect()) {
+                const { row, col } = this.selected;
+                this._retreat();
+                if (this.selected.row !== row || this.selected.col !== col) {
+                    this._setLetter(this.selected.row, this.selected.col, '');
+                }
+                return;
+            }
             super._backspaceAction();
         }
 
         _openRebusOverlay() {
-            if (this.puzzleSolved) return;
+            if (this.puzzleSolved || this._onCheckedCorrect()) return;
             super._openRebusOverlay();
         }
 
         _openInlineRebus() {
-            if (this.puzzleSolved) return;
+            if (this.puzzleSolved || this._onCheckedCorrect()) return;
             super._openInlineRebus();
         }
 
