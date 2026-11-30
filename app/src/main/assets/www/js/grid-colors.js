@@ -14,18 +14,18 @@
     // Order, names and the theme's own colours. Shaded has none of its own:
     // by default each puzzle's shading colour is used.
     const KEYS = [
-        { key: 'block', label: 'Black squares', name: 'Black squares', sub: 'The squares with no letter' },
-        { key: 'cell', label: 'Background', name: 'Background', sub: 'The grid’s letter squares' },
-        { key: 'line', label: 'Grid lines', name: 'Grid lines', sub: 'The lines between squares' },
-        { key: 'letter', label: 'Letters', name: 'Letters', sub: 'Letters you type, and the clue numbers' },
-        { key: 'pencil', label: 'Pencil', name: 'Pencil letters', sub: 'Letters typed with the pencil on' },
-        { key: 'circle', label: 'Circles', name: 'Circles', sub: 'Circled squares' },
-        { key: 'shaded', label: 'Shaded', name: 'Shaded squares', sub: 'Default: the puzzle’s own shading' },
-        { key: 'cursor', label: 'Cursor', name: 'Cursor', sub: 'The square you’re typing in' },
-        { key: 'highlight', label: 'Highlight', name: 'Highlighted entry', sub: 'The answer you’re in, and the clue bar' },
-        { key: 'correct', label: 'Correct', name: 'Correct letters', sub: 'Letters a check finds right' },
-        { key: 'wrong', label: 'Incorrect', name: 'Incorrect letters', sub: 'Letters a check (or Error Check Mode) finds wrong' },
-        { key: 'revealed', label: 'Revealed', name: 'Revealed letters', sub: 'Letters filled in by Reveal' },
+        { key: 'block', label: 'Black squares', name: 'Black squares' },
+        { key: 'cell', label: 'Background', name: 'Background' },
+        { key: 'line', label: 'Grid lines', name: 'Grid lines' },
+        { key: 'letter', label: 'Letters', name: 'Letters' },
+        { key: 'pencil', label: 'Pencil', name: 'Pencil letters' },
+        { key: 'circle', label: 'Circles', name: 'Circles' },
+        { key: 'shaded', label: 'Shaded', name: 'Shaded squares' },
+        { key: 'cursor', label: 'Cursor', name: 'Cursor' },
+        { key: 'highlight', label: 'Highlight', name: 'Highlighted entry' },
+        { key: 'correct', label: 'Correct', name: 'Correct letters' },
+        { key: 'wrong', label: 'Incorrect', name: 'Incorrect letters' },
+        { key: 'revealed', label: 'Revealed', name: 'Revealed letters' },
     ];
 
     const DEFAULTS = {
@@ -248,7 +248,7 @@
             sync(fromSliders);
         };
         p.replaceChildren();
-        p.appendChild(head(k.name, k.sub, renderList, 'Default', () => set(null)));
+        p.appendChild(head(k.name, null, renderList, 'Default', () => set(null)));
 
         // Suggestions: the theme's own colour first (for Shaded, the
         // puzzle's own), then a few others.
