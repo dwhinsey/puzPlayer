@@ -390,3 +390,45 @@
         padding-right: max(0px, calc((100% - 760px) / 2));
     }
 }
+
+/* ----- Selecting puzzles (long-press) ----- */
+
+/* Each puzzle gets a checkbox on its left; folders don't. */
+.lib-puzzle.selectable {
+    position: relative;
+    padding-left: 58px;
+}
+
+.lib-check {
+    position: absolute;
+    left: 18px;
+    top: 50%;
+    width: 24px;
+    height: 24px;
+    margin-top: -12px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #9aa7ba;
+    border-radius: 6px;
+    color: #ffffff;
+}
+
+.lib-check svg {
+    visibility: hidden;
+}
+
+.lib-puzzle.selected .lib-check {
+    background: var(--navy);
+    border-color: var(--navy);
+}
+
+.lib-puzzle.selected .lib-check svg {
+    visibility: visible;
+}
+
+/* While selecting, the header's buttons are out of use: Cancel leaves. */
+.library-view.selecting .lib-topbar {
+    pointer-events: none;
+}

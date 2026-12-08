@@ -16,11 +16,19 @@
         return e;
     }
 
-    function open(dialogEl, cancel) {
+    // A modeless sheet (on top) leaves the page behind it clear and usable:
+    // the backdrop neither dims nor catches taps.
+    function syncBackdrop() {
+        const top = stack[stack.length - 1];
+        backdrop.classList.toggle('clear', !!(top && top.modeless));
+    }
+
+    function open(dialogEl, cancel, opts) {
         document.body.appendChild(dialogEl);
-        const entry = { el: dialogEl, cancel };
+        const entry = { el: dialogEl, cancel, modeless: !!(opts && opts.modeless), onClose: opts && opts.onClose };
         stack.push(entry);
         backdrop.hidden = false;
+        syncBackdrop();
         requestAnimationFrame(() => {
             backdrop.classList.add('show');
             dialogEl.classList.add('show');
@@ -37,6 +45,8 @@
             backdrop.classList.remove('show');
             backdrop.hidden = true;
         }
+        syncBackdrop();
+        if (entry.onClose) entry.onClose();
     }
 
     backdrop.addEventListener('click', () => {
@@ -67,18 +77,29 @@
          * the sheet stays open. Other items close the sheet first.
          * `closeLabel` names the bottom button (default "Cancel").
          */
-        sheet({ title, subtitle, items, closeLabel }) {
-            const sheet = el('div', 'sheet');
+        /*
+         * Also: `title` and `subtitle` may be functions (read again on every
+         * redraw); `className` adds a class to the sheet; `modeless` leaves
+         * the page behind clear and usable; `onClose` runs when the sheet
+         * closes, however it closes; `onRender` runs after each redraw.
+         * Returns { refresh, close, el }.
+         */
+        sheet({ title, subtitle, items, closeLabel, className, modeless, onClose, onRender }) {
+            const sheet = el('div', 'sheet' + (className ? ' ' + className : ''));
             sheet.setAttribute('role', 'dialog');
-            if (title) {
-                const head = el('div', 'sheet-head');
-                head.appendChild(el('div', 'sheet-title', title));
-                if (subtitle) head.appendChild(el('div', 'sheet-subtitle', subtitle));
-                sheet.appendChild(head);
-            }
+            const head = el('div', 'sheet-head');
+            sheet.appendChild(head);
             const list = el('div', 'sheet-items');
             let entry;
             const render = () => {
+                const t = typeof title === 'function' ? title() : title;
+                const st = typeof subtitle === 'function' ? subtitle() : subtitle;
+                head.replaceChildren();
+                head.hidden = !t;
+                if (t) {
+                    head.appendChild(el('div', 'sheet-title', t));
+                    if (st) head.appendChild(el('div', 'sheet-subtitle', st));
+                }
                 const scroll = list.scrollTop;
                 list.replaceChildren();
                 for (const item of (typeof items === 'function' ? items() : items)) {
@@ -144,14 +165,16 @@
                     list.appendChild(b);
                 }
                 list.scrollTop = scroll;
+                if (onRender) onRender(sheet);
             };
-            render();
             sheet.appendChild(list);
             const cancel = el('button', 'sheet-item sheet-cancel', closeLabel || 'Cancel');
             cancel.type = 'button';
             cancel.addEventListener('click', () => close(entry));
             sheet.appendChild(cancel);
-            entry = open(sheet, () => close(entry));
+            entry = open(sheet, () => close(entry), { modeless, onClose });
+            render();
+            return { refresh: render, close: () => close(entry), el: sheet };
         },
 
         /** Resolves to the entered text, or null if cancelled. */

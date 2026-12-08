@@ -458,3 +458,17 @@ html[data-theme="dark"] .sheet-item.has-radio .sheet-item-label {
 html[data-theme="dark"] .about-link {
     color: #9dbcf5;
 }
+
+/* Selecting puzzles: the checkboxes (css/library.css). */
+html[data-theme="dark"] .lib-check {
+    border-color: #6f7785;
+}
+
+html[data-theme="dark"] .lib-puzzle.selected .lib-check {
+    background: var(--d-accent);
+    border-color: var(--d-accent);
+}
+
+html[data-theme="dark"] .sheet-item:disabled {
+    color: #6b6f78;
+}

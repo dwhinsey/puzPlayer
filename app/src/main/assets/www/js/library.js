@@ -45,6 +45,7 @@
     const ICONS = {
         folder: '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M2.5 6.5A1.5 1.5 0 0 1 4 5h5l2.2 2.4H20a1.5 1.5 0 0 1 1.5 1.5v9.6A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5z" fill="currentColor"/></svg>',
         more: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="5.5" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="18.5" r="1.9" fill="currentColor"/></svg>',
+        tick: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         star: '<svg class="lib-star" viewBox="0 0 24 24" width="14" height="14" aria-label="Solved without help" role="img"><path d="M12 2.6l2.83 5.97 6.55.8-4.83 4.5 1.25 6.48L12 17.2l-5.8 3.15 1.25-6.48-4.83-4.5 6.55-.8z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
         clock: '<svg class="lib-time-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
         chevron: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -280,8 +281,13 @@
         }
         metaBits.push('Added ' + formatDate(p.added));
         if (p.width && p.height) metaBits.push(p.width + '×' + p.height);
+        const selecting = !!selection;
+        if (selecting) {
+            row.classList.add('selectable');
+            row.classList.toggle('selected', selection.has(p.id));
+        }
         row.innerHTML =
-
+            (selecting ? '<span class="lib-check" aria-hidden="true">' + ICONS.tick + '</span>' : '') +
             '<span class="lib-row-body">' +
             '<span class="lib-row-title">' + esc(displayTitle(p)) + '</span>' +
             (p.author ? '<span class="lib-row-sub">' + esc(p.author) + '</span>' : '') +
@@ -619,17 +625,159 @@
         });
     }
 
-    function puzzleActions(p) {
-        const items = [
-            { label: 'Open', action: () => callbacks.openPuzzle(p) },
-            { label: 'Move to folder…', action: () => movePuzzle(p) },
-            { label: 'Rename…', action: () => renamePuzzle(p) },
-        ];
-        if ((p.status && p.status !== 'new') || Store.readNotes(p.id).trim()) {
-            items.push({ label: 'Reset progress', action: () => resetProgress(p) });
+    // ---------- Selecting puzzles ----------
+    //
+    // Long-pressing a puzzle selects it: every puzzle gets a checkbox (folders
+    // don't), the list stays usable, and tapping puzzles ticks and unticks
+    // them. The actions sheet stays open below; with one puzzle ticked it is
+    // that puzzle's menu, with any other number it acts on all of them.
+    // Cancel (or Back) leaves.
+
+    let selection = null; // Set of puzzle ids while selecting
+    let selectSheet = null;
+
+    function selectedPuzzles() {
+        return selection ? [...selection].map(puzzleById).filter(Boolean) : [];
+    }
+
+    /** The puzzles shown right now (this folder, or the search results). */
+    function shownPuzzleIds() {
+        return [...E.list.querySelectorAll('.lib-puzzle')].map((r) => r.dataset.puzzle);
+    }
+
+    const hasProgress = (p) => (p.status && p.status !== 'new') || !!Store.readNotes(p.id).trim();
+
+    function startSelecting(p) {
+        selection = new Set([p.id]);
+        view.classList.add('selecting');
+        render();
+        selectSheet = UI.sheet({
+            className: 'sheet-compact',
+            modeless: true,
+            title: () => {
+                const ps = selectedPuzzles();
+                return ps.length === 1 ? displayTitle(ps[0]) : ps.length + ' selected';
+            },
+            subtitle: () => {
+                const ps = selectedPuzzles();
+                return ps.length === 1 ? ps[0].author || null : null;
+            },
+            items: selectionItems,
+            onRender: fitListAboveSheet,
+            onClose: stopSelecting,
+        });
+        // The pressed puzzle scrolls up above the sheet if the sheet covers it.
+        requestAnimationFrame(() => {
+            const row = E.list.querySelector('.lib-puzzle.selected');
+            if (!row || !selectSheet) return;
+            const sheetTop = window.innerHeight - selectSheet.el.offsetHeight;
+            const over = row.getBoundingClientRect().bottom - (sheetTop - 12);
+            if (over > 0) E.list.scrollBy({ top: over, behavior: 'smooth' });
+        });
+    }
+
+    function stopSelecting() {
+        if (!selection) return;
+        selection = null;
+        selectSheet = null;
+        view.classList.remove('selecting');
+        E.list.style.paddingBottom = '';
+        render();
+    }
+
+    /** Room below the last puzzle while selecting, so every one can scroll up above the sheet. */
+    function fitListAboveSheet(sheetEl) {
+        E.list.style.paddingBottom = (sheetEl.offsetHeight + 16) + 'px';
+    }
+
+    function toggleSelected(row) {
+        const id = row.dataset.puzzle;
+        if (selection.has(id)) selection.delete(id);
+        else selection.add(id);
+        row.classList.toggle('selected', selection.has(id));
+        if (selectSheet) selectSheet.refresh();
+    }
+
+    function selectionItems() {
+        const ps = selectedPuzzles();
+        const shown = shownPuzzleIds();
+        const all = shown.length > 0 && shown.every((id) => selection.has(id));
+        const selectAll = {
+            label: all ? 'Select None' : 'Select All',
+            keepOpen: true,
+            action: () => {
+                if (all) selection.clear();
+                else for (const id of shown) selection.add(id);
+                for (const row of E.list.querySelectorAll('.lib-puzzle')) {
+                    row.classList.toggle('selected', selection.has(row.dataset.puzzle));
+                }
+            },
+        };
+        if (ps.length === 1) {
+            const p = ps[0];
+            return [
+                { label: 'Open', action: () => callbacks.openPuzzle(p) },
+                { label: 'Move to folder…', action: () => movePuzzle(p) },
+                { label: 'Rename…', action: () => renamePuzzle(p) },
+                { label: 'Reset progress', disabled: !hasProgress(p), action: () => resetProgress(p) },
+                selectAll,
+                { label: 'Delete', danger: true, action: () => deletePuzzle(p) },
+            ];
         }
-        items.push({ label: 'Delete', danger: true, action: () => deletePuzzle(p) });
-        UI.sheet({ title: displayTitle(p), subtitle: p.author || null, items });
+        return [
+            { label: 'Move to folder…', disabled: !ps.length, action: () => movePuzzles(ps) },
+            { label: 'Reset progress', disabled: !ps.some(hasProgress), action: () => resetProgresses(ps) },
+            selectAll,
+            { label: 'Delete', danger: true, disabled: !ps.length, action: () => deletePuzzles(ps) },
+        ];
+    }
+
+    function movePuzzles(ps) {
+        const folders = new Set(ps.map((p) => p.folderId || null));
+        // Ticked as the current folder only if they all share one.
+        const current = folders.size === 1 ? [...folders][0] : '-';
+        chooseFolder('Move ' + plural(ps.length, 'puzzle') + ' to', current, null, (folderId) => {
+            for (const p of ps) p.folderId = folderId;
+            save();
+            render();
+            const f = folderById(folderId);
+            UI.toast('Moved ' + plural(ps.length, 'puzzle') + ' to ' + (f ? f.name : 'the top level'));
+        });
+    }
+
+    async function resetProgresses(ps) {
+        const todo = ps.filter(hasProgress);
+        if (!todo.length) return;
+        const ok = await UI.confirm({
+            title: 'Reset progress?',
+            message: 'All your answers and timers in ' + plural(todo.length, 'puzzle') +
+                ' will be cleared, and any notes deleted.',
+            okLabel: 'Reset',
+            danger: true,
+        });
+        if (!ok) return;
+        for (const p of todo) {
+            Store.remove(Store.progressFile(p.id));
+            Store.remove(Store.notesFile(p.id));
+            Object.assign(p, { status: 'new', star: false, percent: 0, elapsed: 0 });
+        }
+        save();
+        render();
+    }
+
+    async function deletePuzzles(ps) {
+        const ok = await UI.confirm({
+            title: 'Delete ' + plural(ps.length, 'puzzle') + '?',
+            message: 'They and your progress in them will be removed from the app. The original files are not affected.',
+            okLabel: 'Delete',
+            danger: true,
+        });
+        if (!ok) return;
+        const gone = new Set(ps.map((p) => p.id));
+        for (const p of ps) removePuzzleFiles(p);
+        lib.puzzles = lib.puzzles.filter((x) => !gone.has(x.id));
+        save();
+        render();
     }
 
     function folderActions(f) {
@@ -742,6 +890,8 @@
         const row = e.target.closest('.lib-row');
         if (!row || e.target.closest('.lib-more')) return;
         longPressed = false;
+        // While selecting, a press is a tap (it ticks); no long-press menu.
+        if (selection) return;
         pressStart = { x: e.clientX, y: e.clientY };
         clearTimeout(pressTimer);
         row.classList.add('pressing');
@@ -786,7 +936,7 @@
     function showRowActions(row) {
         if (row.dataset.puzzle) {
             const p = puzzleById(row.dataset.puzzle);
-            if (p) puzzleActions(p);
+            if (p) startSelecting(p);
         } else if (row.dataset.folder) {
             const f = folderById(row.dataset.folder);
             if (f) folderActions(f);
@@ -798,6 +948,11 @@
         if (!row) return;
         if (longPressed) {
             longPressed = false;
+            return;
+        }
+        // While selecting, a tap ticks or unticks a puzzle; folders do nothing.
+        if (selection) {
+            if (row.dataset.puzzle) toggleSelected(row);
             return;
         }
         if (e.target.closest('.lib-more')) {

@@ -628,6 +628,25 @@ html.colorblind .solver-view .cell.revealed::before {
     opacity: 1;
 }
 
+/* Behind a modeless sheet (selecting puzzles) the page stays clear and
+   usable. */
+.sheet-backdrop.clear {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* A sheet with less room around each item (selecting puzzles). */
+.sheet-compact .sheet-item:not(.sheet-cancel) {
+    min-height: 44px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+}
+
+.sheet-compact .sheet-head {
+    padding-top: 14px;
+    padding-bottom: 8px;
+}
+
 .sheet {
     position: fixed;
     left: 0;
