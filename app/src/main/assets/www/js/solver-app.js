@@ -266,6 +266,11 @@
         '<path d="M9 17.5h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V17.5h5.2v-1.7c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" ' + LINE + '/>',
         '<path fill="currentColor" d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/>');
 
+    // Info (in the timer's place when the timer is off): an i in a circle.
+    const INFO_ICONS = icons(
+        '<circle cx="12" cy="12" r="9" ' + LINE + '/><path d="M12 11v5.6" ' + LINE + '/><circle cx="12" cy="7.7" r="1.3" fill="currentColor"/>',
+        '<path fill="currentColor" fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M10.9 10.4h2.2v6.8h-2.2z M12 5.9a1.4 1.4 0 1 0 0 2.8a1.4 1.4 0 1 0 0-2.8z"/>');
+
     const BACKSPACE_ICON = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">' +
         '<path d="M8 5h12a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H8l-7-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>' +
         '<path d="M10.5 9l6 6M16.5 9l-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
@@ -779,14 +784,16 @@
             });
             this.topbarRightEl.insertBefore(notesBtn, this.helpBtn.closest('.help-wrap'));
             this.notesBtn = notesBtn;
-            // With the timer turned off (Settings > Miscellaneous), an "Info"
-            // button takes the timer's place: it opens the pause card, with
-            // the title, author and Resume. CSS shows one or the other.
+            // With the timer turned off (Settings > Miscellaneous), an Info
+            // button (an i in a circle) takes the timer's place: it opens the
+            // pause card, with the title, author and Resume. CSS shows one or
+            // the other.
             const infoBtn = document.createElement('button');
             infoBtn.type = 'button';
-            infoBtn.className = 'icon-btn notes-btn info-btn';
-            infoBtn.textContent = 'Info';
+            infoBtn.className = 'icon-btn notes-btn info-btn tool-icon';
+            infoBtn.innerHTML = INFO_ICONS;
             infoBtn.setAttribute('aria-label', 'Puzzle info');
+            infoBtn.title = 'Puzzle info';
             infoBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 infoBtn.blur();
