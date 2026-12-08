@@ -161,8 +161,8 @@
         hideSolved: () => !!settings.hideSolved,
         /** In-progress puzzles go first, most recently opened on top (default on). */
         progressFirst: () => settings.progressFirst !== false,
-        /** Folder rows show how many puzzles (and solved) they hold (default off). */
-        previewFolders: () => !!settings.previewFolders,
+        /** Folder rows show how many puzzles (and solved) they hold (default on). */
+        previewFolders: () => settings.previewFolders !== false,
         /** Items for the home page's Settings sheet (not shown in a puzzle). */
         libraryItems: () => [
             { section: 'Library' },
@@ -188,9 +188,9 @@
                 indent: 1,
                 label: 'Preview folder contents',
                 control: 'switch',
-                checked: !!settings.previewFolders,
+                checked: settings.previewFolders !== false,
                 action: () => {
-                    settings.previewFolders = !settings.previewFolders;
+                    settings.previewFolders = settings.previewFolders === false;
                     Store.writeJSON(FILE, settings);
                     for (const fn of libraryListeners) fn();
                 },

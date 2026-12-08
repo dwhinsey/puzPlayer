@@ -343,6 +343,12 @@ html[data-theme="dark"] .cell.revealed .cell-letter {
     color: var(--d-revealed);
 }
 
+/* On the gold cursor the light purple all but disappears: a deep purple
+   there instead (unless revealed letters have a custom colour). */
+html[data-theme="dark"]:not(.cg-revealed) .solver-view .cell.selected.revealed .cell-letter {
+    color: #4a1d6e;
+}
+
 html[data-theme="dark"] .solver-view .cell.error-check-wrong .cell-letter {
     color: var(--d-incorrect);
 }
