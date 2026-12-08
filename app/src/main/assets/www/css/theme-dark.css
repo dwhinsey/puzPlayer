@@ -478,3 +478,15 @@ html[data-theme="dark"] .lib-puzzle.selected .lib-check {
 html[data-theme="dark"] .sheet-item:disabled {
     color: #6b6f78;
 }
+
+/* Zoomed in (js/solver-app.js), dark mode's grid lines, which are the
+   squares' borders, would grow with the grid: thinned by the zoom, they
+   stay as fine as unzoomed. */
+html[data-theme="dark"] .solver-view .solver-grid.zoomed {
+    border-width: calc(1px / var(--zoom, 1));
+}
+
+html[data-theme="dark"] .solver-view .solver-grid.zoomed .cell {
+    border-right-width: calc(1px / var(--zoom, 1));
+    border-bottom-width: calc(1px / var(--zoom, 1));
+}

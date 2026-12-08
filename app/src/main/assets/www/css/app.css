@@ -1373,3 +1373,9 @@ html:not([data-theme="dark"]) .solver-view .solver-topbar .icon-btn.info-btn {
     min-width: 0;
     min-height: 0;
 }
+
+/* Zoom (js/solver-app.js): the grid takes every touch itself (pinch and
+   drag), so the page never scrolls or zooms from it. */
+.solver-view .solver-grid-wrap {
+    touch-action: none;
+}

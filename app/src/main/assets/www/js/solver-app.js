@@ -225,6 +225,9 @@
     // before it switches to its compact size.
     const TOPBAR_MIN_ROOM = 24;
 
+    // How far the grid can be zoomed in (pinch).
+    const ZOOM_MAX = 3;
+
     // Extra space (px) under the keyboard, taken only from room the grid
     // doesn't need, so the grid and the space above it sit a little higher.
     const KEYBOARD_EXTRA = 8;
@@ -352,6 +355,8 @@
             this._chooseTopbarSize();
             this._setKeyboardExtra();
             super._layout();
+            // A new size: the zoom stays, kept within the grid's new box.
+            if (this.zoom) this._setZoom(this.zoom.s, this.zoom.x, this.zoom.y);
             this._centreTopbar();
             this._centreOnGrid();
             this._drawGridLines();
@@ -765,6 +770,7 @@
             this.gridEl.style.setProperty('--letter-scale', (0.66 - fewer * 0.005).toFixed(3));
             this.gridEl.style.setProperty('--letter-weight', String(400 + fewer * 12.5));
             this._watchOverlays();
+            this._setUpZoom();
             this._setUpClueScroll();
             // "?" becomes "Assist"; Clear Grid and Reset Puzzle move to the
             // Settings sheet (see puzzleSettings below).
@@ -1124,6 +1130,158 @@
         _updateUI() {
             super._updateUI();
             this._showErrors();
+            this._keepCursorInView();
+        }
+
+        // ----- Zoom: pinch the grid to zoom in, drag to move around -----
+        //
+        // Two fingers zoom the grid in (up to ZOOM_MAX) and back out, but no
+        // smaller than it fits. Zoomed in, one finger drags it around; a
+        // drag or pinch never counts as a tap on a square. The grid is
+        // scaled with a transform (its layout is untouched) and its lines
+        // are redrawn from where the squares now are, so they stay thin and
+        // sharp. The zoomed grid always covers the box it fills unzoomed,
+        // and follows the cursor as you type.
+
+        _setUpZoom() {
+            const wrap = this.gridWrapEl;
+            const grid = this.gridEl;
+            if (!wrap || !grid) return;
+            this.zoom = { s: 1, x: 0, y: 0 };
+            grid.style.transformOrigin = '0 0';
+            const pointers = new Map();
+            let gesture = null; // { kind: 'pinch' | 'pan', ... }
+            let moved = false; // the current touch dragged or pinched
+            const at = (e) => {
+                const r = wrap.getBoundingClientRect();
+                return { x: e.clientX - r.left, y: e.clientY - r.top };
+            };
+            const startPinch = () => {
+                const [a, b] = [...pointers.values()];
+                const z = this.zoom;
+                const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+                gesture = {
+                    kind: 'pinch',
+                    dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+                    s: z.s,
+                    // The grid point under the fingers, in unzoomed grid pixels.
+                    gx: (mid.x - grid.offsetLeft - z.x) / z.s,
+                    gy: (mid.y - grid.offsetTop - z.y) / z.s,
+                };
+                moved = true;
+            };
+            wrap.addEventListener('pointerdown', (e) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                pointers.set(e.pointerId, at(e));
+                if (pointers.size === 1) {
+                    moved = false;
+                    gesture = { kind: 'pan', start: at(e), x: this.zoom.x, y: this.zoom.y, live: false };
+                } else if (pointers.size === 2) {
+                    startPinch();
+                    // Captured only once it's a pinch or a drag, so a plain
+                    // tap still reaches its square.
+                    for (const id of pointers.keys()) {
+                        try { wrap.setPointerCapture(id); } catch (err) { /* already lifted */ }
+                    }
+                }
+            });
+            wrap.addEventListener('pointermove', (e) => {
+                if (!pointers.has(e.pointerId) || !gesture) return;
+                pointers.set(e.pointerId, at(e));
+                const z = this.zoom;
+                if (gesture.kind === 'pinch' && pointers.size >= 2) {
+                    const [a, b] = [...pointers.values()];
+                    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+                    const s = Math.min(ZOOM_MAX, Math.max(1, gesture.s * Math.hypot(a.x - b.x, a.y - b.y) / gesture.dist));
+                    this._setZoom(s, mid.x - grid.offsetLeft - gesture.gx * s, mid.y - grid.offsetTop - gesture.gy * s);
+                } else if (gesture.kind === 'pan' && z.s > 1) {
+                    const p = at(e);
+                    const dx = p.x - gesture.start.x;
+                    const dy = p.y - gesture.start.y;
+                    if (!gesture.live && Math.hypot(dx, dy) < 8) return;
+                    gesture.live = true;
+                    moved = true;
+                    try { wrap.setPointerCapture(e.pointerId); } catch (err) { /* already lifted */ }
+                    this._setZoom(z.s, gesture.x + dx, gesture.y + dy);
+                }
+            });
+            const end = (e) => {
+                if (!pointers.delete(e.pointerId)) return;
+                if (pointers.size === 1) {
+                    // One finger left after a pinch: it carries on panning.
+                    const p = [...pointers.values()][0];
+                    gesture = { kind: 'pan', start: p, x: this.zoom.x, y: this.zoom.y, live: true };
+                } else if (!pointers.size) {
+                    gesture = null;
+                }
+            };
+            wrap.addEventListener('pointerup', end);
+            wrap.addEventListener('pointercancel', end);
+            // A drag or pinch ends with no tap on the square under the finger.
+            wrap.addEventListener('click', (e) => {
+                if (!moved) return;
+                moved = false;
+                e.stopPropagation();
+                e.preventDefault();
+            }, true);
+        }
+
+        /** Zooms to scale s with the grid moved by (x, y), kept covering its unzoomed box. */
+        _setZoom(s, x, y) {
+            const grid = this.gridEl;
+            if (!grid || !this.zoom) return;
+            if (s < 1.01) {
+                s = 1;
+                x = 0;
+                y = 0;
+            }
+            const w = grid.offsetWidth;
+            const h = grid.offsetHeight;
+            x = Math.min(0, Math.max(w * (1 - s), x));
+            y = Math.min(0, Math.max(h * (1 - s), y));
+            const z = this.zoom;
+            if (z.s === s && z.x === x && z.y === y) return;
+            this.zoom = { s, x, y };
+            grid.style.transform = s === 1 ? '' : 'translate(' + x + 'px, ' + y + 'px) scale(' + s + ')';
+            grid.classList.toggle('zoomed', s > 1);
+            grid.style.setProperty('--zoom', String(s));
+            if (!this.zoomFrame) {
+                this.zoomFrame = requestAnimationFrame(() => {
+                    this.zoomFrame = 0;
+                    this._drawGridLines();
+                });
+            }
+        }
+
+        /** Zoomed in, the grid moves (smoothly) to keep the cursor's square in view. */
+        _keepCursorInView() {
+            const z = this.zoom;
+            if (!z || z.s <= 1 || !this.selected || !this.cellEls) return;
+            const cell = this.cellEls[this.selected.row] && this.cellEls[this.selected.row][this.selected.col];
+            if (!cell) return;
+            const grid = this.gridEl;
+            const pad = cell.offsetWidth * 0.25;
+            // The square's place within the grid's unzoomed box, zoomed.
+            const left = z.x + cell.offsetLeft * z.s;
+            const top = z.y + cell.offsetTop * z.s;
+            const size = cell.offsetWidth * z.s;
+            let x = z.x;
+            let y = z.y;
+            if (left < pad) x += pad - left;
+            else if (left + size > grid.offsetWidth - pad) x -= left + size - (grid.offsetWidth - pad);
+            if (top < pad) y += pad - top;
+            else if (top + size > grid.offsetHeight - pad) y -= top + size - (grid.offsetHeight - pad);
+            if (x === z.x && y === z.y) return;
+            const from = { x: z.x, y: z.y };
+            const t0 = performance.now();
+            cancelAnimationFrame(this.zoomPanFrame);
+            const step = (t) => {
+                const k = Math.min(1, (t - t0) / 140);
+                const e = 1 - (1 - k) * (1 - k);
+                this._setZoom(this.zoom.s, from.x + (x - from.x) * e, from.y + (y - from.y) * e);
+                if (k < 1) this.zoomPanFrame = requestAnimationFrame(step);
+            };
+            this.zoomPanFrame = requestAnimationFrame(step);
         }
 
         _showErrors() {
