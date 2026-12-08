@@ -34,6 +34,13 @@ android {
     }
 
     buildTypes {
+        // The debug APK (CI's puzPlayer-debug-apk) installs as its own app,
+        // "puzPlayer Dev", beside the Play Store one: a different id, so it
+        // never replaces the store app or touches its puzzles.
+        debug {
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+        }
         release {
             isMinifyEnabled = false
             signingConfigs.findByName("upload")?.let { signingConfig = it }
