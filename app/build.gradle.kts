@@ -19,7 +19,7 @@ android {
         // Play needs a higher version code for every upload: CI passes the
         // build number.
         versionCode = System.getenv("VERSION_CODE")?.toInt() ?: 1
-        versionName = "1.0"
+        versionName = "1.1"
     }
 
     signingConfigs {
