@@ -1379,3 +1379,14 @@ html:not([data-theme="dark"]) .solver-view .solver-topbar .icon-btn.info-btn {
 .solver-view .solver-grid-wrap {
     touch-action: none;
 }
+
+/* Undo and redo above the grid (js/solver-app.js): greyed when there's
+   nothing to undo or redo; hidden with Settings > Show undo and redo off. */
+.solver-view .solver-topbar .history-btn:disabled {
+    opacity: 0.32;
+    cursor: default;
+}
+
+html.undo-hidden .solver-view .solver-topbar .history-btn {
+    display: none;
+}

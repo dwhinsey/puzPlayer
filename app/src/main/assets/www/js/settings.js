@@ -49,6 +49,8 @@
         document.documentElement.classList.toggle('colorblind', !!settings.colorblind);
         // Timer turned off: no times in the solver or on the home page.
         document.documentElement.classList.toggle('timer-hidden', settings.showTimer === false);
+        // Undo and redo above the grid turned off.
+        document.documentElement.classList.toggle('undo-hidden', settings.showUndo === false);
         if (bridge && bridge.setThemeDark) bridge.setThemeDark(dark);
         for (const fn of listeners) fn(dark);
     }
@@ -278,6 +280,17 @@
                     Store.writeJSON(FILE, settings);
                     document.documentElement.classList.toggle('timer-hidden', !settings.showTimer);
                     for (const fn of libraryListeners) fn();
+                },
+            },
+            {
+                indent: 1,
+                label: 'Show undo and redo',
+                control: 'switch',
+                checked: settings.showUndo !== false,
+                action: () => {
+                    settings.showUndo = settings.showUndo === false;
+                    Store.writeJSON(FILE, settings);
+                    document.documentElement.classList.toggle('undo-hidden', !settings.showUndo);
                 },
             },
             {

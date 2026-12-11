@@ -269,6 +269,13 @@
         '<path d="M9 17.5h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V17.5h5.2v-1.7c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" ' + LINE + '/>',
         '<path fill="currentColor" d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/>');
 
+    // Undo and redo: curved arrows (dark mode: the same arrows, bolder).
+    const BOLD = 'fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"';
+    const UNDO_PATHS = (style) => '<path d="M9 14L4 9l5-5" ' + style + '/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" ' + style + '/>';
+    const mirrored = (inner) => '<g transform="translate(24 0) scale(-1 1)">' + inner + '</g>';
+    const UNDO_ICONS = icons(UNDO_PATHS(LINE), UNDO_PATHS(BOLD));
+    const REDO_ICONS = icons(mirrored(UNDO_PATHS(LINE)), mirrored(UNDO_PATHS(BOLD)));
+
     // Info (in the timer's place when the timer is off): an i in a circle.
     const INFO_ICONS = icons(
         '<circle cx="12" cy="12" r="9" ' + LINE + '/><path d="M12 11v5.6" ' + LINE + '/><circle cx="12" cy="7.7" r="1.3" fill="currentColor"/>',
@@ -790,6 +797,31 @@
             });
             this.topbarRightEl.insertBefore(notesBtn, this.helpBtn.closest('.help-wrap'));
             this.notesBtn = notesBtn;
+            // Undo and redo, left of the pencil (hidden with Settings > Show
+            // undo and redo off).
+            const historyBtn = (cls, html, label, run) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'icon-btn tool-icon notes-btn history-btn ' + cls;
+                b.innerHTML = html;
+                b.setAttribute('aria-label', label);
+                b.title = label;
+                b.disabled = true;
+                b.addEventListener('mousedown', (e) => e.preventDefault());
+                b.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    b.blur();
+                    run();
+                });
+                return b;
+            };
+            this.undoBtn = historyBtn('undo-btn', UNDO_ICONS, 'Undo', () => this.undo());
+            this.redoBtn = historyBtn('redo-btn', REDO_ICONS, 'Redo', () => this.redo());
+            const pencil = this.topbarRightEl.querySelector('.pencil-btn');
+            this.topbarRightEl.insertBefore(this.undoBtn, pencil);
+            this.topbarRightEl.insertBefore(this.redoBtn, pencil);
+            this.undoStack = [];
+            this.redoStack = [];
             // With the timer turned off (Settings > Miscellaneous), an Info
             // button (an i in a circle) takes the timer's place: it opens the
             // pause card, with the title, author and Resume. CSS shows one or
@@ -880,7 +912,11 @@
                 title: 'Clear the grid?',
                 okLabel: 'Clear',
                 danger: true,
-            }).then((ok) => { if (ok && !this.destroyed) this._confirmed(super.clearGrid); });
+            }).then((ok) => {
+                if (!ok || this.destroyed) return;
+                this._confirmed(super.clearGrid);
+                this._resetHistory();
+            });
         }
 
         resetPuzzle() {
@@ -893,6 +929,7 @@
                 this._writeNotes('');
                 this.assisted = false;
                 this._confirmed(super.resetPuzzle);
+                this._resetHistory();
             });
         }
 
@@ -1051,7 +1088,79 @@
         // clues). Clear grid and Reset puzzle start it over.
         _setLetter(r, c, letter) {
             if (this.puzzleSolved || this._isCheckedCorrect(r, c)) return;
+            const before = { letter: this.userGrid[r][c], pencil: !!this.pencilGrid[r][c] };
             super._setLetter(r, c, letter);
+            const after = { letter: this.userGrid[r][c], pencil: !!this.pencilGrid[r][c] };
+            if (this.applyingHistory || !this.undoStack) return;
+            if (before.letter === after.letter && before.pencil === after.pencil) return;
+            this.undoStack.push({ r, c, before, after, direction: this.direction });
+            if (this.undoStack.length > 500) this.undoStack.shift();
+            this.redoStack = [];
+            this._updateHistoryButtons();
+        }
+
+        // Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) on a hardware keyboard.
+        _onKeyDown(e) {
+            if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+                const k = e.key.toLowerCase();
+                if (k === 'z' || k === 'y') {
+                    e.preventDefault();
+                    if (k === 'y' || e.shiftKey) this.redo(); else this.undo();
+                    return;
+                }
+            }
+            super._onKeyDown(e);
+        }
+
+        // ----- Undo and redo -----
+        //
+        // Every letter or rebus typed or deleted in the grid (pencil ones
+        // too) can be undone and redone, one square at a time; the cursor
+        // goes to the square that changes. Typing something new clears what
+        // could be redone. A letter that has since been checked correct or
+        // revealed is settled and is skipped. Reveal, Clear grid and Reset
+        // puzzle start afresh, as does opening the puzzle again.
+
+        undo() { this._stepHistory(this.undoStack, this.redoStack, 'before'); }
+
+        redo() { this._stepHistory(this.redoStack, this.undoStack, 'after'); }
+
+        _stepHistory(from, to, side) {
+            if (!from || this.puzzleSolved) return;
+            while (from.length) {
+                const step = from.pop();
+                if (this._isCheckedCorrect(step.r, step.c)) continue;
+                const state = step[side];
+                this.applyingHistory = true;
+                const wasNotes = this.notesMode;
+                this.notesMode = state.pencil;
+                try {
+                    super._setLetter(step.r, step.c, state.letter);
+                } finally {
+                    this.notesMode = wasNotes;
+                    this.applyingHistory = false;
+                }
+                to.push(step);
+                this.direction = step.direction;
+                this.overwriteMode = false;
+                this._selectCell(step.r, step.c);
+                break;
+            }
+            this._updateHistoryButtons();
+        }
+
+        _resetHistory() {
+            if (!this.undoStack) return;
+            this.undoStack = [];
+            this.redoStack = [];
+            this._updateHistoryButtons();
+        }
+
+        _updateHistoryButtons() {
+            if (!this.undoBtn) return;
+            const can = (stack) => !this.puzzleSolved && stack.some((step) => !this._isCheckedCorrect(step.r, step.c));
+            this.undoBtn.disabled = !can(this.undoStack);
+            this.redoBtn.disabled = !can(this.redoStack);
         }
 
         _enterLetter(letter) {
@@ -1147,6 +1256,7 @@
             super._updateUI();
             this._showErrors();
             this._keepCursorInView();
+            this._updateHistoryButtons();
         }
 
         // ----- Zoom: pinch the grid to zoom in, drag to move around -----
@@ -1356,12 +1466,12 @@
             this._save();
         }
 
-        checkSquare() { this._assist(() => super.checkSquare()); }
-        checkWord() { this._assist(() => super.checkWord()); }
-        checkPuzzle() { this._assist(() => super.checkPuzzle()); }
-        revealSquare() { this._assist(() => super.revealSquare()); }
-        revealWord() { this._assist(() => super.revealWord()); }
-        revealPuzzle() { this._assist(() => super.revealPuzzle()); }
+        checkSquare() { this._assist(() => super.checkSquare()); this._updateHistoryButtons(); }
+        checkWord() { this._assist(() => super.checkWord()); this._updateHistoryButtons(); }
+        checkPuzzle() { this._assist(() => super.checkPuzzle()); this._updateHistoryButtons(); }
+        revealSquare() { this._assist(() => { super.revealSquare(); this._resetHistory(); }); }
+        revealWord() { this._assist(() => { super.revealWord(); this._resetHistory(); }); }
+        revealPuzzle() { this._assist(() => { super.revealPuzzle(); this._resetHistory(); }); }
 
         _checkWin() {
             if (this.puzzle.hasKey) {
