@@ -1041,8 +1041,8 @@
             const idx = clue.cells.findIndex(([r, c]) => r === row && c === col);
             if (idx >= 0 && idx < clue.cells.length - 1) {
                 this._selectCell(clue.cells[idx + 1][0], clue.cells[idx + 1][1]);
-            } else if (Settings.autoAdvance()) {
-                this._jumpClue(1);
+            } else {
+                this._endOfAnswer(clue.cells);
             }
         }
 
@@ -1089,11 +1089,12 @@
         // The base solver's behaviour is both on: typing into an empty square jumps
         // to the answer's next empty square, and on to the next clue with an
         // empty square at the end; typing over a letter moves one square on.
+        // Typing moves the cursor on. Skip filled squares: to the answer's
+        // next empty square (typing over a letter: just the next square).
+        // At the end of the answer, with "Advance only when an entry is
+        // complete" on, back to its first empty square if it has one; only a
+        // full answer moves on to the next clue (with Auto-advance on).
         _commitCellEntry(value) {
-            if (Settings.skipFilled() && Settings.autoAdvance()) {
-                super._commitCellEntry(value);
-                return;
-            }
             if (!this.selected) return;
             const { row, col } = this.selected;
             if (this.userGrid[row][col]) this.overwriteMode = true;
@@ -1111,15 +1112,30 @@
                         return;
                     }
                 }
-                // Nothing empty after this square: the next clue (with an
-                // empty square) if auto-advance is on; otherwise stay put.
-                if (Settings.autoAdvance()) this._advanceToNextUnfilledClue();
+                this._endOfAnswer(cells);
                 return;
             }
             if (idx < cells.length - 1) {
                 this._selectCell(cells[idx + 1][0], cells[idx + 1][1]);
-            } else if (Settings.autoAdvance()) {
-                this._jumpClue(1);
+            } else {
+                this._endOfAnswer(cells);
+            }
+        }
+
+        /** Nothing left to type ahead in this answer: its first empty square, or the next clue. */
+        _endOfAnswer(cells) {
+            if (Settings.advanceWhenComplete()) {
+                const empty = cells.find(([r, c]) => !this.userGrid[r][c]);
+                if (empty) {
+                    // An empty square: typing there skips filled ones again.
+                    this.overwriteMode = false;
+                    this._selectCell(empty[0], empty[1]);
+                    return;
+                }
+            }
+            if (Settings.autoAdvance()) {
+                if (Settings.skipFilled() && !this.overwriteMode) this._advanceToNextUnfilledClue();
+                else this._jumpClue(1);
             }
         }
 

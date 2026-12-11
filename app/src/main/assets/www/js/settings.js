@@ -204,6 +204,8 @@
         skipFilled: () => settings.skipFilled !== false,
         /** The end of an answer moves on to the next clue (default on). */
         autoAdvance: () => settings.autoAdvance !== false,
+        /** Typing goes back to an answer's empty squares before leaving it (default on). */
+        advanceWhenComplete: () => settings.advanceWhenComplete !== false,
         /** Whether times are shown, in the solver and on the home page (default on). */
         showTimer: () => settings.showTimer !== false,
         /** Error Check Mode: wrong letters show red as they're typed. */
@@ -229,6 +231,16 @@
                 checked: settings.autoAdvance !== false,
                 action: () => {
                     settings.autoAdvance = settings.autoAdvance === false;
+                    Store.writeJSON(FILE, settings);
+                },
+            },
+            {
+                indent: 1,
+                label: 'Advance only when an entry is complete',
+                control: 'switch',
+                checked: settings.advanceWhenComplete !== false,
+                action: () => {
+                    settings.advanceWhenComplete = settings.advanceWhenComplete === false;
                     Store.writeJSON(FILE, settings);
                 },
             },
